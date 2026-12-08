@@ -1,6 +1,6 @@
 # Chatbot Pizzaria MammaMia 🍕
 
-Chatbot para pedidos da Pizzaria MammaMia, feito em Python e Node.js. Projeto acadêmico realizado em grupo na faculdade.
+Chatbot para pedidos da Pizzaria MammaMia (ficticia), feito em Python e Node.js. Projeto acadêmico realizado em grupo na faculdade.
 
 O cliente conversa com o bot no Telegram, escolhe a pizza pelo número do cardápio e confirma o pedido. Os pedidos ficam salvos em um banco MySQL e podem ser consultados, editados e removidos pela API.
 
