@@ -1,8 +1,9 @@
 CREATE DATABASE IF NOT EXISTS bot CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE bot;
 
--- Pedido completo (v2.0.0): sabor, tamanho, quantidade, bebida opcional,
--- endereço, pagamento (pix/cartao/dinheiro + troco), taxa, total e status.
+-- Pedido completo (v2.1.0): sabor, tamanho, quantidade, bebida opcional,
+-- endereço, pagamento (pix/cartao/dinheiro + troco), frete (taxa_entrega),
+-- total, tempo de entrega estimado (min) e status.
 -- Preços e taxa vêm do cardapio.json; o total é calculado no servidor/bot.
 CREATE TABLE IF NOT EXISTS pedidos (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -18,6 +19,7 @@ CREATE TABLE IF NOT EXISTS pedidos (
   troco_para DECIMAL(10, 2) NULL,
   taxa_entrega DECIMAL(10, 2) NOT NULL DEFAULT 7.00,
   total DECIMAL(10, 2) NULL,
+  tempo_entrega_min INT UNSIGNED NOT NULL DEFAULT 45,
   status ENUM('recebido', 'preparando', 'saiu_para_entrega', 'entregue')
     NOT NULL DEFAULT 'recebido',
   hora_enviada DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -37,6 +39,7 @@ CREATE TABLE IF NOT EXISTS pedidos (
 --   ADD COLUMN troco_para DECIMAL(10,2) NULL AFTER pagamento,
 --   ADD COLUMN taxa_entrega DECIMAL(10,2) NOT NULL DEFAULT 7.00 AFTER troco_para,
 --   ADD COLUMN total DECIMAL(10,2) NULL AFTER taxa_entrega,
+--   ADD COLUMN tempo_entrega_min INT UNSIGNED NOT NULL DEFAULT 45 AFTER total,
 --   ADD COLUMN status ENUM('recebido','preparando','saiu_para_entrega','entregue')
 --     NOT NULL DEFAULT 'recebido' AFTER total,
 --   ADD INDEX idx_pedidos_status (status);

@@ -1,5 +1,22 @@
 # Histórico de versões
 
+## 2.1.0 — dois painéis: cliente e pizzaria
+
+- Demo com **dois painéis separados**: **Meus pedidos** (cliente acompanha
+  status, previsão de entrega, itens, pagamento e valores) e **Painel da
+  pizzaria** (todos os pedidos, colocar/avançar status, definir o tempo de
+  entrega e editar/remover).
+- **Frete explícito dos dois lados**: resumo e confirmação da conversa e os
+  dois painéis mostram subtotal + frete (taxa de entrega, R$ 7,00) = total.
+- **Tempo de entrega**: padrão de 45 min no `cardapio.json`
+  (`tempo_entrega_minutos_padrao`); a pizzaria muda por pedido no painel e
+  o cliente vê a previsão (minutos e horário aproximado).
+- API: campos `frete` (definido pela pizzaria; divergente retorna 400),
+  `tempo_entrega_min` (5–240, padrão 45) e `status` validados e devolvidos;
+  schema SQL com `tempo_entrega_min` e migração comentada.
+- Bot: mensagens com subtotal/frete/total detalhados e previsão de entrega;
+  pedido salvo com frete e tempo estimado.
+
 ## 2.0.0 — sistema completo da pizzaria
 
 - Fluxo completo e consistente no bot, na API e na demo: sabor(es) — 1

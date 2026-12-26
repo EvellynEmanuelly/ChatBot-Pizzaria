@@ -5,7 +5,7 @@ const { carregarEnv } = require('./env');
 const pool = require('./db');
 const {
   formatarDadosPedidos, itemValido, bebidaValida, calcularTotal,
-  TAMANHOS, PAGAMENTOS, STATUS, TAXA_ENTREGA, itensValidos, normalizarItens,
+  TAMANHOS, PAGAMENTOS, STATUS, TAXA_ENTREGA, TEMPO_ENTREGA_PADRAO, itensValidos, normalizarItens,
 } = require('./utils/PedidoUtils');
 
 carregarEnv();
@@ -104,6 +104,20 @@ function validarPedido(corpo, { parcial = false } = {}) {
     if (!STATUS.includes(corpo.status)) erros.push(`status deve ser um de: ${STATUS.join(', ')}`);
     else dados.status = corpo.status;
   }
+  // Frete é definido pela pizzaria (cardapio.json), nunca pelo cliente:
+  // se vier no corpo, precisa ser exatamente o frete vigente.
+  if (tem('frete')) {
+    const frete = Number(corpo.frete);
+    if (!Number.isFinite(frete) || Math.round(frete * 100) !== Math.round(TAXA_ENTREGA * 100)) {
+      erros.push(`frete é definido pela pizzaria e vale ${TAXA_ENTREGA.toFixed(2)}`);
+    }
+  }
+  if (tem('tempo_entrega_min')) {
+    const tempo = Number(corpo.tempo_entrega_min);
+    if (!Number.isInteger(tempo) || tempo < 5 || tempo > 240) {
+      erros.push('tempo_entrega_min deve ser um inteiro de 5 a 240 (minutos)');
+    } else dados.tempo_entrega_min = tempo;
+  } else if (!parcial) dados.tempo_entrega_min = TEMPO_ENTREGA_PADRAO;
   if (tem('confirmado')) {
     if (typeof corpo.confirmado !== 'boolean' && ![0, 1].includes(corpo.confirmado)) {
       erros.push('confirmado deve ser verdadeiro ou falso');
@@ -163,16 +177,18 @@ app.post('/pedidos', async (req, res) => {
     const [resultado] = await pool.query(
       `INSERT INTO pedidos
          (chat_id, nome_usuario, item, itens, tamanho, quantidade, bebida, endereco,
-          pagamento, troco_para, taxa_entrega, total, status, confirmado)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          pagamento, troco_para, taxa_entrega, total, tempo_entrega_min, status, confirmado)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [chatId, dados.nome_usuario, dados.item, JSON.stringify(dados.itens), dados.tamanho, dados.quantidade,
        dados.bebida, dados.endereco, dados.pagamento, dados.troco_para ?? null,
-       TAXA_ENTREGA, total, dados.status || 'recebido', dados.confirmado ?? 1],
+       TAXA_ENTREGA, total, dados.tempo_entrega_min, dados.status || 'recebido', dados.confirmado ?? 1],
     );
     return res.status(201).json({
       id: resultado.insertId,
       numero: resultado.insertId,
+      frete: TAXA_ENTREGA,
       total,
+      tempo_entrega_min: dados.tempo_entrega_min,
       status: dados.status || 'recebido',
       mensagem: 'Pedido adicionado com sucesso',
     });
@@ -221,7 +237,9 @@ app.put('/pedidos/:id', async (req, res) => {
     const sql = `UPDATE pedidos SET ${campos.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`;
     const [resultado] = await pool.query(sql, [...campos.map((c) => dados[c]), id]);
     if (!resultado.affectedRows) return res.status(404).json({ erro: 'Pedido não encontrado' });
-    return res.json({ mensagem: 'Pedido editado com sucesso', total });
+    return res.json({ mensagem: 'Pedido editado com sucesso', frete: TAXA_ENTREGA, total,
+      tempo_entrega_min: dados.tempo_entrega_min ?? Number(atual.tempo_entrega_min ?? TEMPO_ENTREGA_PADRAO),
+      status: dados.status ?? atual.status ?? 'recebido' });
   } catch (erro) {
     console.error('Erro ao editar pedido:', erro.message);
     return res.status(500).json({ erro: 'Erro ao editar pedido' });

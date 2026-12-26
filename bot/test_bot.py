@@ -30,11 +30,16 @@ class TestConversa(unittest.TestCase):
         resposta = self._fluxo(
             1, ["oi", "1", "1", "M", "1", "não", "1", "Rua A, 123", "3", "50"]
         )
-        self.assertIn("Total: R$ 45,00", resposta)
+        self.assertIn("Subtotal — R$ 38,00", resposta)
+        self.assertIn("Frete (taxa de entrega) — R$ 7,00", resposta)
+        self.assertIn("Total (subtotal + frete): R$ 45,00", resposta)
+        self.assertIn("Tempo estimado de entrega: até 45 min", resposta)
         self.assertIn("Dinheiro", resposta)
         resposta = self.bot.gerar_resposta(1, "sim", nome_usuario="Ana")
         self.assertIn("Pedido nº 42 confirmado", resposta)
         self.assertIn("troco de R$ 5,00", resposta)
+        self.assertIn("Frete: R$ 7,00", resposta)
+        self.assertIn("Previsão de entrega: até 45 min", resposta)
         self.assertIn("Status: Recebido", resposta)
         pedido = self.bot.salvar_pedido.call_args[0][0]
         self.assertEqual(pedido["itens"], [{"sabores": [1], "tamanho": "M", "quantidade": 1}])
@@ -42,7 +47,10 @@ class TestConversa(unittest.TestCase):
         self.assertEqual(pedido["endereco"], "Rua A, 123")
         self.assertEqual(pedido["pagamento"], "dinheiro")
         self.assertEqual(pedido["troco_para"], 50.0)
+        self.assertEqual(pedido["subtotal"], 38.0)
+        self.assertEqual(pedido["frete"], 7.0)
         self.assertEqual(pedido["total"], 45.0)
+        self.assertEqual(pedido["tempo_entrega_min"], 45)
 
     def test_fluxo_pix_meio_a_meio_e_carrinho(self):
         # 2x Margherita/Pepperoni G meio a meio (maior: 54) = 108
@@ -51,7 +59,7 @@ class TestConversa(unittest.TestCase):
                                    "10", "1", "P", "1", "não", "0",
                                    "Rua B, 456", "1"])
         self.assertIn("meio a meio", resposta)
-        self.assertIn("Total: R$ 143,00", resposta)
+        self.assertIn("Total (subtotal + frete): R$ 143,00", resposta)
         self.assertIn("Pix", resposta)
         resposta = self.bot.gerar_resposta(1, "sim")
         self.assertIn("confirmado", resposta)

@@ -3,8 +3,8 @@
 Fluxo completo: sabor(es) — 1 sabor ou meio a meio (preço pelo maior) —
 → tamanho (P/M/G) → quantidade → outra pizza? (carrinho) → bebida opcional →
 endereço → pagamento (Pix, cartão na entrega ou dinheiro com troco) →
-resumo com total e taxa de entrega → confirmar/cancelar → número do
-pedido e status "recebido".
+resumo com subtotal, frete e total → confirmar/cancelar → número do
+pedido, status "recebido" e tempo estimado de entrega.
 
 Configuração somente por variáveis de ambiente (arquivo .env na raiz do
 repositório, veja .env.example). Nenhum segredo fica no código. Cardápio,
@@ -90,7 +90,8 @@ class TelegramBot:
         self.cardapio = {int(p["codigo"]): p for p in dados["pizzas"]}
         self.bebidas = {int(b["codigo"]): b for b in dados.get("bebidas", [])}
         self.tamanhos = list(dados.get("tamanhos", ["P", "M", "G"]))
-        self.taxa_entrega = float(dados.get("taxa_entrega", 0))
+        self.taxa_entrega = float(dados.get("taxa_entrega", 0))  # frete do cliente
+        self.tempo_entrega_min = int(dados.get("tempo_entrega_minutos_padrao", 45))
         # Estado separado por conversa: {chat_id: {...pedido em andamento...}}
         self.estados = {}
         self._proximo_numero_local = 1001  # sem banco, numera localmente
@@ -129,15 +130,16 @@ class TelegramBot:
             cursor = self.connection.cursor()
             cursor.execute(
                 "INSERT INTO pedidos (chat_id, nome_usuario, item, itens, tamanho, quantidade,"
-                " bebida, endereco, pagamento, troco_para, taxa_entrega, total, status,"
-                " hora_enviada, confirmado)"
-                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                " bebida, endereco, pagamento, troco_para, taxa_entrega, total,"
+                " tempo_entrega_min, status, hora_enviada, confirmado)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (
                     chat_id, nome_usuario, pedido["itens"][0]["sabores"][0],
                     json.dumps(pedido["itens"]), pedido["itens"][0]["tamanho"],
                     pedido["itens"][0]["quantidade"], pedido["bebida"], pedido["endereco"],
                     pedido["pagamento"], pedido["troco_para"], self.taxa_entrega,
-                    pedido["total"], "recebido", hora_enviada, True,
+                    pedido["total"], pedido.get("tempo_entrega_min", self.tempo_entrega_min),
+                    "recebido", hora_enviada, True,
                 ),
             )
             self.connection.commit()
@@ -155,14 +157,17 @@ class TelegramBot:
         """1 sabor ou meio a meio: vale o maior preço entre os sabores."""
         return max(self.cardapio[c]["precos"][tamanho] for c in sabores)
 
-    def calcular_total(self, pedido):
-        total = sum(
+    def calcular_subtotal(self, pedido):
+        subtotal = sum(
             self.preco_pizza(i["sabores"], i["tamanho"]) * i["quantidade"]
             for i in pedido["itens"]
         )
         if pedido.get("bebida"):
-            total += self.bebidas[pedido["bebida"]]["preco"]
-        return round(total + self.taxa_entrega, 2)
+            subtotal += self.bebidas[pedido["bebida"]]["preco"]
+        return round(subtotal, 2)
+
+    def calcular_total(self, pedido):
+        return round(self.calcular_subtotal(pedido) + self.taxa_entrega, 2)
 
     def nome_pizza(self, item):
         nomes = [self.cardapio[c]["nome"] for c in item["sabores"]]
@@ -179,7 +184,8 @@ class TelegramBot:
                 f"{t} {formatar_preco(pizza['precos'][t])}" for t in self.tamanhos
             )
             linhas.append(f"{emoji} - Pizza {pizza['nome']} 🍕 {precos}")
-        linhas.append(f"Taxa de entrega: {formatar_preco(self.taxa_entrega)} · Meio a meio: preço pelo sabor mais caro")
+        linhas.append(f"Frete (taxa de entrega): {formatar_preco(self.taxa_entrega)} · Meio a meio: preço pelo sabor mais caro")
+        linhas.append(f"Tempo estimado de entrega: até {self.tempo_entrega_min} min (a pizzaria confirma)")
         return "\n".join(linhas)
 
     def _novo_estado(self):
@@ -199,13 +205,15 @@ class TelegramBot:
         if estado["bebida"]:
             bebida = self.bebidas[estado["bebida"]]
             linhas.append(f"🥤 {bebida['nome']} — {formatar_preco(bebida['preco'])}")
-        linhas.append(f"🚚 Taxa de entrega — {formatar_preco(self.taxa_entrega)}")
+        linhas.append(f"🧾 Subtotal — {formatar_preco(self.calcular_subtotal(estado))}")
+        linhas.append(f"🚚 Frete (taxa de entrega) — {formatar_preco(self.taxa_entrega)}")
         linhas.append(f"🏠 Entrega: {estado['endereco']}")
         pagamento = ROTULOS_PAGAMENTO[estado["pagamento"]]
         if estado["pagamento"] == "dinheiro":
             pagamento += f" (troco para {formatar_preco(estado['troco_para'])})"
         linhas.append(f"💳 Pagamento: {pagamento}")
-        linhas.append(f"💰 Total: {formatar_preco(self.calcular_total(estado))}")
+        linhas.append(f"💰 Total (subtotal + frete): {formatar_preco(self.calcular_total(estado))}")
+        linhas.append(f"🛵 Tempo estimado de entrega: até {self.tempo_entrega_min} min")
         linhas.append('Posso confirmar? Responda "sim" ou "não".')
         return "\n".join(linhas)
 
@@ -341,7 +349,10 @@ class TelegramBot:
             if baixo not in ("sim", "s", "confirmar", "confirmo"):
                 return 'É só responder "sim" para confirmar ou "não" para recomeçar 😊'
             pedido = dict(estado)
+            pedido["subtotal"] = self.calcular_subtotal(estado)
+            pedido["frete"] = self.taxa_entrega
             pedido["total"] = self.calcular_total(estado)
+            pedido["tempo_entrega_min"] = self.tempo_entrega_min
             hora = hora_enviada or datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
             numero = self.salvar_pedido(pedido, chat_id, nome_usuario, hora)
             if numero is None:
@@ -358,8 +369,11 @@ class TelegramBot:
             return (
                 f"Pedido nº {numero} confirmado! 🎉🍕\n"
                 f"{resumo_itens} a caminho de: {pedido['endereco']} 🚚\n"
-                f"Pagamento: {ROTULOS_PAGAMENTO[pedido['pagamento']]}{troco} · "
+                f"Pagamento: {ROTULOS_PAGAMENTO[pedido['pagamento']]}{troco}\n"
+                f"Subtotal: {formatar_preco(pedido['subtotal'])} · "
+                f"Frete: {formatar_preco(pedido['frete'])} · "
                 f"Total: {formatar_preco(pedido['total'])}\n"
+                f"🛵 Previsão de entrega: até {pedido['tempo_entrega_min']} min\n"
                 f"Status: {ROTULOS_STATUS['recebido']} ✅\n"
                 'Para um novo pedido, digite "menu".'
             )

@@ -7,7 +7,8 @@ const sabores = Object.fromEntries(cardapio.pizzas.map((p) => [p.codigo, p.nome]
 const TAMANHOS = cardapio.tamanhos;
 const PAGAMENTOS = cardapio.pagamentos;
 const STATUS = cardapio.status;
-const TAXA_ENTREGA = Number(cardapio.taxa_entrega);
+const TAXA_ENTREGA = Number(cardapio.taxa_entrega); // frete cobrado do cliente
+const TEMPO_ENTREGA_PADRAO = Number(cardapio.tempo_entrega_minutos_padrao || 45);
 
 function mapearCodigoParaSabor(codigo) {
   return sabores[codigo] || 'Desconhecido';
@@ -86,6 +87,8 @@ function formatarDadosPedidos(pedidos) {
     pagamento: pedido.pagamento || 'pix',
     troco_para: pedido.troco_para == null ? null : Number(pedido.troco_para),
     taxa_entrega: Number(pedido.taxa_entrega ?? TAXA_ENTREGA),
+    frete: Number(pedido.taxa_entrega ?? TAXA_ENTREGA),
+    tempo_entrega_min: Number(pedido.tempo_entrega_min ?? TEMPO_ENTREGA_PADRAO),
     total: pedido.total == null
       ? calcularTotal(pedido)
       : Number(pedido.total),
@@ -97,5 +100,5 @@ function formatarDadosPedidos(pedidos) {
 
 module.exports = {
   formatarDadosPedidos, mapearCodigoParaSabor, itemValido, bebidaValida,
-  calcularTotal, precoPizza, itensValidos, normalizarItens, formatarItens, sabores, pizzas, bebidas, TAMANHOS, PAGAMENTOS, STATUS, TAXA_ENTREGA,
+  calcularTotal, precoPizza, itensValidos, normalizarItens, formatarItens, sabores, pizzas, bebidas, TAMANHOS, PAGAMENTOS, STATUS, TAXA_ENTREGA, TEMPO_ENTREGA_PADRAO,
 };

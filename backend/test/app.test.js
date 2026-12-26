@@ -2,7 +2,7 @@ process.env.API_KEY = 'chave-de-teste';
 const test = require('node:test');
 const assert = require('node:assert');
 const app = require('../app');
-const { mapearCodigoParaSabor, calcularTotal } = require('../utils/PedidoUtils');
+const { mapearCodigoParaSabor, calcularTotal, formatarDadosPedidos } = require('../utils/PedidoUtils');
 
 let server;
 let base;
@@ -93,6 +93,24 @@ test('tamanho/quantidade/bebida/status inválidos retornam 400', async () => {
   assert.equal((await postar({ ...pedidoValido, quantidade: 0 })).status, 400);
   assert.equal((await postar({ ...pedidoValido, bebida: 99 })).status, 400);
   assert.equal((await postar({ ...pedidoValido, status: 'voando' })).status, 400);
+});
+
+test('tempo de entrega inválido e frete divergente retornam 400', async () => {
+  assert.equal((await postar({ ...pedidoValido, tempo_entrega_min: 2 })).status, 400);
+  assert.equal((await postar({ ...pedidoValido, tempo_entrega_min: 45.5 })).status, 400);
+  assert.equal((await postar({ ...pedidoValido, frete: 0 })).status, 400);
+});
+
+test('pedido formatado expõe frete e tempo de entrega', () => {
+  const [p] = formatarDadosPedidos([{
+    id: 7, chat_id: 123, nome_usuario: 'Ana', item: 1, itens: null,
+    tamanho: 'M', quantidade: 1, bebida: 1, endereco: 'Rua A, 123',
+    pagamento: 'pix', troco_para: null, taxa_entrega: 7, total: 45,
+    tempo_entrega_min: 60, status: 'preparando', confirmado: 1,
+  }]);
+  assert.equal(p.frete, 7);
+  assert.equal(p.tempo_entrega_min, 60);
+  assert.equal(p.status, 'preparando');
 });
 
 test('id inválido retorna 400', async () => {

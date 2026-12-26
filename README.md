@@ -2,7 +2,7 @@
 
 Chatbot para pedidos da Pizzaria MammaMia (fictícia), feito em Python e Node.js. Projeto acadêmico realizado em grupo na faculdade.
 
-O cliente conversa com o bot no Telegram e faz o pedido completo: sabor(es) — 1 sabor ou meio a meio —, tamanho (P/M/G), quantidade, outras pizzas no carrinho, bebida opcional, endereço e **forma de pagamento (Pix, cartão na entrega ou dinheiro com troco)**. O bot mostra o resumo com total e taxa de entrega, o cliente confirma e recebe o **número do pedido** com status inicial "recebido". Os pedidos ficam salvos em um banco MySQL e o sistema da pizzaria acompanha pela API REST (protegida por chave): consultar, avançar status (recebido → preparando → saiu para entrega → entregue), editar e remover.
+O cliente conversa com o bot no Telegram e faz o pedido completo: sabor(es) — 1 sabor ou meio a meio —, tamanho (P/M/G), quantidade, outras pizzas no carrinho, bebida opcional, endereço e **forma de pagamento (Pix, cartão na entrega ou dinheiro com troco)**. O bot mostra o resumo detalhado (**subtotal + frete = total**), o cliente confirma e recebe o **número do pedido**, o status inicial "recebido" e a **previsão de entrega**. Os pedidos ficam salvos em um banco MySQL: o cliente acompanha os dele ("Meus pedidos") e o sistema da pizzaria acompanha todos pela API REST (protegida por chave) — consultar, colocar/avançar status (recebido → preparando → saiu para entrega → entregue), definir o tempo de entrega, editar e remover, sempre com o frete cobrado visível.
 
 ## Cardápio
 
@@ -26,8 +26,10 @@ meio vale o **preço do sabor mais caro** naquele tamanho. O pedido aceita
 **várias pizzas** (carrinho), cada uma com sabores, tamanho e quantidade.
 
 Bebidas: refrigerante (lata) R$ 6,00 · suco natural R$ 9,00 · água mineral
-R$ 4,00. Taxa de entrega: R$ 7,00. Pagamento: Pix, cartão na entrega ou
-dinheiro (com troco).
+R$ 4,00. **Frete (taxa de entrega): R$ 7,00**, cobrado do cliente e
+mostrado detalhado no resumo e nos painéis. Tempo estimado de entrega
+padrão: até 45 min (a pizzaria ajusta por pedido). Pagamento: Pix, cartão
+na entrega ou dinheiro (com troco).
 
 Para pedir, basta enviar `oi` ou `menu` no Telegram e seguir as instruções do bot.
 
@@ -122,10 +124,11 @@ cd backend && npm test               # autenticação, validação e cardápio
 ## Demonstração e versão original
 
 - **Demo simulada:** [`demo/index.html`](demo/index.html) replica o sistema
-  completo no navegador (conversa com pagamento + painel da pizzaria com
-  status), sem servidor e sem token, com pedidos salvos no aparelho.
-  Ela roda dentro do portfólio:
-  https://evellynemanuelly.github.io/projetos/chatbot-pizzaria/?v=4
+  completo no navegador (conversa com pagamento + **dois painéis
+  separados**: "Meus pedidos" do cliente e painel da pizzaria com status,
+  tempo de entrega e frete), sem servidor e sem token, com pedidos salvos
+  no aparelho. Ela roda dentro do portfólio:
+  https://evellynemanuelly.github.io/projetos/chatbot-pizzaria/?v=5
   É uma demonstração — o bot real é o do Telegram, com API Node/MySQL.
 - **Legacy:** [`legacy-v1/`](legacy-v1/) guarda a v1.0 acadêmica como era,
   sanitizada por segurança (segredos e pedidos reais viraram placeholders
