@@ -1,6 +1,7 @@
 """Bot de pedidos da Pizzaria MammaMia no Telegram.
 
-Fluxo completo: sabor → tamanho (P/M/G) → quantidade → bebida opcional →
+Fluxo completo: sabor(es) — 1 sabor ou meio a meio (preço pelo maior) —
+→ tamanho (P/M/G) → quantidade → outra pizza? (carrinho) → bebida opcional →
 endereço → pagamento (Pix, cartão na entrega ou dinheiro com troco) →
 resumo com total e taxa de entrega → confirmar/cancelar → número do
 pedido e status "recebido".
@@ -127,13 +128,14 @@ class TelegramBot:
         try:
             cursor = self.connection.cursor()
             cursor.execute(
-                "INSERT INTO pedidos (chat_id, nome_usuario, item, tamanho, quantidade,"
+                "INSERT INTO pedidos (chat_id, nome_usuario, item, itens, tamanho, quantidade,"
                 " bebida, endereco, pagamento, troco_para, taxa_entrega, total, status,"
                 " hora_enviada, confirmado)"
-                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (
-                    chat_id, nome_usuario, pedido["item"], pedido["tamanho"],
-                    pedido["quantidade"], pedido["bebida"], pedido["endereco"],
+                    chat_id, nome_usuario, pedido["itens"][0]["sabores"][0],
+                    json.dumps(pedido["itens"]), pedido["itens"][0]["tamanho"],
+                    pedido["itens"][0]["quantidade"], pedido["bebida"], pedido["endereco"],
                     pedido["pagamento"], pedido["troco_para"], self.taxa_entrega,
                     pedido["total"], "recebido", hora_enviada, True,
                 ),
@@ -149,17 +151,27 @@ class TelegramBot:
                 cursor.close()
 
     # ---------- preços ----------
+    def preco_pizza(self, sabores, tamanho):
+        """1 sabor ou meio a meio: vale o maior preço entre os sabores."""
+        return max(self.cardapio[c]["precos"][tamanho] for c in sabores)
+
     def calcular_total(self, pedido):
-        pizza = self.cardapio[pedido["item"]]
-        total = pizza["precos"][pedido["tamanho"]] * pedido["quantidade"]
+        total = sum(
+            self.preco_pizza(i["sabores"], i["tamanho"]) * i["quantidade"]
+            for i in pedido["itens"]
+        )
         if pedido.get("bebida"):
             total += self.bebidas[pedido["bebida"]]["preco"]
         return round(total + self.taxa_entrega, 2)
 
+    def nome_pizza(self, item):
+        nomes = [self.cardapio[c]["nome"] for c in item["sabores"]]
+        return " / ".join(nomes) + (" (meio a meio)" if len(nomes) == 2 else "")
+
     # ---------- conversa ----------
     def texto_menu(self):
         linhas = ["Olá! 😊 Seja bem-vindo à Pizzaria MammaMia! Escolha o número da pizza:"]
-        emojis = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣"]
+        emojis = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"]
         for codigo in sorted(self.cardapio):
             pizza = self.cardapio[codigo]
             emoji = emojis[codigo - 1] if 1 <= codigo <= len(emojis) else f"{codigo}."
@@ -167,24 +179,23 @@ class TelegramBot:
                 f"{t} {formatar_preco(pizza['precos'][t])}" for t in self.tamanhos
             )
             linhas.append(f"{emoji} - Pizza {pizza['nome']} 🍕 {precos}")
-        linhas.append(f"Taxa de entrega: {formatar_preco(self.taxa_entrega)}")
+        linhas.append(f"Taxa de entrega: {formatar_preco(self.taxa_entrega)} · Meio a meio: preço pelo sabor mais caro")
         return "\n".join(linhas)
 
     def _novo_estado(self):
         return {
-            "etapa": "aguardando_item", "item": None, "tamanho": None,
-            "quantidade": None, "bebida": None, "endereco": None,
+            "etapa": "aguardando_item", "itens": [], "atual": None,
+            "bebida": None, "endereco": None,
             "pagamento": None, "troco_para": None,
         }
 
     def _texto_resumo(self, estado):
-        pizza = self.cardapio[estado["item"]]
-        preco_unitario = pizza["precos"][estado["tamanho"]]
-        linhas = [
-            "Confere pra mim? 🧾",
-            f"🍕 {estado['quantidade']}x Pizza {pizza['nome']} ({estado['tamanho']})"
-            f" — {formatar_preco(preco_unitario * estado['quantidade'])}",
-        ]
+        linhas = ["Confere pra mim? 🧾"]
+        for item in estado["itens"]:
+            linhas.append(
+                f"🍕 {item['quantidade']}x Pizza {self.nome_pizza(item)} ({item['tamanho']})"
+                f" — {formatar_preco(self.preco_pizza(item['sabores'], item['tamanho']) * item['quantidade'])}"
+            )
         if estado["bebida"]:
             bebida = self.bebidas[estado["bebida"]]
             linhas.append(f"🥤 {bebida['nome']} — {formatar_preco(bebida['preco'])}")
@@ -198,6 +209,18 @@ class TelegramBot:
         linhas.append('Posso confirmar? Responda "sim" ou "não".')
         return "\n".join(linhas)
 
+    def _lista_sabores(self):
+        return "\n".join(
+            f"{c} - {self.cardapio[c]['nome']}" for c in sorted(self.cardapio)
+        )
+
+    def _pergunta_tamanho(self, estado):
+        sabores = estado["atual"]["sabores"]
+        precos = " · ".join(
+            f"{t} {formatar_preco(self.preco_pizza(sabores, t))}" for t in self.tamanhos
+        )
+        return f"Qual tamanho? {precos}"
+
     def gerar_resposta(self, chat_id, mensagem, nome_usuario="", hora_enviada=None):
         """Avança a conversa daquele chat e devolve o texto de resposta."""
         texto = (mensagem or "").strip()
@@ -210,17 +233,52 @@ class TelegramBot:
 
         etapa = estado["etapa"]
 
+        if etapa == "aguardando_sabores":
+            if baixo in ("1", "um", "um sabor", "inteira"):
+                estado["etapa"] = "aguardando_tamanho"
+                return self._pergunta_tamanho(estado)
+            if baixo in ("2", "dois", "meio a meio", "meio"):
+                estado["etapa"] = "aguardando_segundo_sabor"
+                return "Qual o outro sabor? Escolha o número:\n" + self._lista_sabores()
+            return 'Quantos sabores? Responda "1" (um sabor) ou "2" (meio a meio) 🍕'
+
+        if etapa == "aguardando_segundo_sabor":
+            if not texto.isdigit() or int(texto) not in self.cardapio:
+                return "Escolha o número do outro sabor 🍕"
+            if int(texto) == estado["atual"]["sabores"][0]:
+                return "Esse já é o primeiro sabor 😅 Escolha outro para o meio a meio."
+            estado["atual"]["sabores"].append(int(texto))
+            estado["etapa"] = "aguardando_tamanho"
+            return self._pergunta_tamanho(estado)
+
         if etapa == "aguardando_tamanho":
             tamanho = texto.upper()
             if tamanho not in self.tamanhos:
                 return f"Qual tamanho? Responda {' , '.join(self.tamanhos)} 🍕"
-            estado.update(etapa="aguardando_quantidade", tamanho=tamanho)
-            return "Quantas pizzas? Responda um número de 1 a 10 🔢"
+            estado["atual"]["tamanho"] = tamanho
+            estado["etapa"] = "aguardando_quantidade"
+            return "Quantas dessa pizza? Responda um número de 1 a 10 🔢"
 
         if etapa == "aguardando_quantidade":
             if not texto.isdigit() or not 1 <= int(texto) <= 10:
-                return "Quantas pizzas? Responda um número de 1 a 10 🔢"
-            estado.update(etapa="aguardando_bebida", quantidade=int(texto))
+                return "Quantas dessa pizza? Responda um número de 1 a 10 🔢"
+            estado["atual"]["quantidade"] = int(texto)
+            estado["itens"].append(estado["atual"])
+            estado["atual"] = None
+            estado["etapa"] = "aguardando_outra"
+            total_pizzas = sum(i["quantidade"] for i in estado["itens"])
+            return (
+                f"Anotado! 🛒 Carrinho com {total_pizzas} pizza(s). "
+                'Quer adicionar outra pizza? Responda "sim" ou "não".'
+            )
+
+        if etapa == "aguardando_outra":
+            if baixo in ("sim", "s", "quero", "outra"):
+                estado["etapa"] = "aguardando_item"
+                return "Qual pizza? Escolha o número:\n" + self._lista_sabores()
+            if baixo not in ("não", "nao", "n", "só isso", "so isso"):
+                return 'Quer adicionar outra pizza? Responda "sim" ou "não" 🍕'
+            estado["etapa"] = "aguardando_bebida"
             linhas = ["Quer uma bebida? 🥤"]
             for codigo in sorted(self.bebidas):
                 bebida = self.bebidas[codigo]
@@ -290,14 +348,16 @@ class TelegramBot:
                 numero = self._proximo_numero_local
                 self._proximo_numero_local += 1
             self.estados[chat_id] = self._novo_estado()
-            pizza = self.cardapio[pedido["item"]]
+            resumo_itens = ", ".join(
+                f"{i['quantidade']}x {self.nome_pizza(i)} ({i['tamanho']})"
+                for i in pedido["itens"]
+            )
             troco = ""
             if pedido["pagamento"] == "dinheiro":
                 troco = f" (troco de {formatar_preco(pedido['troco_para'] - pedido['total'])})"
             return (
                 f"Pedido nº {numero} confirmado! 🎉🍕\n"
-                f"{pedido['quantidade']}x Pizza {pizza['nome']} ({pedido['tamanho']})"
-                f" a caminho de: {pedido['endereco']} 🚚\n"
+                f"{resumo_itens} a caminho de: {pedido['endereco']} 🚚\n"
                 f"Pagamento: {ROTULOS_PAGAMENTO[pedido['pagamento']]}{troco} · "
                 f"Total: {formatar_preco(pedido['total'])}\n"
                 f"Status: {ROTULOS_STATUS['recebido']} ✅\n"
@@ -306,12 +366,13 @@ class TelegramBot:
 
         if texto.isdigit() and int(texto) in self.cardapio:
             item = int(texto)
-            estado.update(etapa="aguardando_tamanho", item=item)
-            pizza = self.cardapio[item]
-            precos = " · ".join(
-                f"{t} {formatar_preco(pizza['precos'][t])}" for t in self.tamanhos
+            estado["atual"] = {"sabores": [item], "tamanho": None, "quantidade": None}
+            estado["etapa"] = "aguardando_sabores"
+            nome = self.cardapio[item]["nome"]
+            return (
+                f"Pizza {nome} anotada! 🍕 Quantos sabores?\n"
+                "1 - Um sabor (inteira)\n2 - Meio a meio (preço pelo sabor mais caro)"
             )
-            return f"Pizza {pizza['nome']} anotada! 🍕 Qual tamanho? {precos}"
 
         if etapa == "aguardando_item":
             return 'Não entendi 😅 Escolha o número da pizza no menu ou digite "menu".'

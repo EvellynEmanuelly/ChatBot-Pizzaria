@@ -5,7 +5,7 @@ const { carregarEnv } = require('./env');
 const pool = require('./db');
 const {
   formatarDadosPedidos, itemValido, bebidaValida, calcularTotal,
-  TAMANHOS, PAGAMENTOS, STATUS, TAXA_ENTREGA,
+  TAMANHOS, PAGAMENTOS, STATUS, TAXA_ENTREGA, itensValidos, normalizarItens,
 } = require('./utils/PedidoUtils');
 
 carregarEnv();
@@ -58,6 +58,21 @@ function validarPedido(corpo, { parcial = false } = {}) {
     if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > 10) {
       erros.push('quantidade deve ser um inteiro de 1 a 10');
     } else dados.quantidade = quantidade;
+  }
+  if (tem('itens')) {
+    if (!itensValidos(corpo.itens)) {
+      erros.push('itens deve ser uma lista de 1 a 10 pizzas, cada uma com 1 ou 2 sabores válidos e distintos (meio a meio), tamanho P/M/G e quantidade de 1 a 10');
+    } else {
+      dados.itens = corpo.itens.map((i) => ({
+        sabores: i.sabores, tamanho: i.tamanho, quantidade: i.quantidade,
+      }));
+      // Colunas legadas espelham a primeira pizza do carrinho.
+      dados.item = dados.itens[0].sabores[0];
+      dados.tamanho = dados.itens[0].tamanho;
+      dados.quantidade = dados.itens[0].quantidade;
+    }
+  } else if (!parcial && dados.item) {
+    dados.itens = [{ sabores: [dados.item], tamanho: dados.tamanho, quantidade: dados.quantidade }];
   }
   if (tem('bebida')) {
     const bebida = corpo.bebida === null || corpo.bebida === 0 ? null : Number(corpo.bebida);
@@ -147,10 +162,10 @@ app.post('/pedidos', async (req, res) => {
   try {
     const [resultado] = await pool.query(
       `INSERT INTO pedidos
-         (chat_id, nome_usuario, item, tamanho, quantidade, bebida, endereco,
+         (chat_id, nome_usuario, item, itens, tamanho, quantidade, bebida, endereco,
           pagamento, troco_para, taxa_entrega, total, status, confirmado)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [chatId, dados.nome_usuario, dados.item, dados.tamanho, dados.quantidade,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [chatId, dados.nome_usuario, dados.item, JSON.stringify(dados.itens), dados.tamanho, dados.quantidade,
        dados.bebida, dados.endereco, dados.pagamento, dados.troco_para ?? null,
        TAXA_ENTREGA, total, dados.status || 'recebido', dados.confirmado ?? 1],
     );
@@ -180,7 +195,10 @@ app.put('/pedidos/:id', async (req, res) => {
     if (!rows.length) return res.status(404).json({ erro: 'Pedido não encontrado' });
     const atual = rows[0];
     // Mescla com o pedido atual para recalcular total e validar o pagamento.
+    const itensAtuais = typeof atual.itens === 'string'
+      ? JSON.parse(atual.itens) : atual.itens;
     const mesclado = {
+      itens: dados.itens ?? itensAtuais ?? undefined,
       item: dados.item ?? atual.item,
       tamanho: dados.tamanho ?? atual.tamanho ?? 'M',
       quantidade: dados.quantidade ?? Number(atual.quantidade || 1),
@@ -196,6 +214,7 @@ app.put('/pedidos/:id', async (req, res) => {
     const total = calcularTotal(mesclado);
     const erroPagamento = validarPagamento(mesclado, total);
     if (erroPagamento) return res.status(400).json({ erro: erroPagamento });
+    if (dados.itens) dados.itens = JSON.stringify(dados.itens);
     dados.taxa_entrega = TAXA_ENTREGA;
     dados.total = total;
     const campos = Object.keys(dados);

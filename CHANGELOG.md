@@ -2,13 +2,16 @@
 
 ## 2.0.0 — sistema completo da pizzaria
 
-- Fluxo completo e consistente no bot, na API e na demo: sabor → tamanho
-  P/M/G (preços anteriores viraram o M) → quantidade → bebida opcional →
+- Fluxo completo e consistente no bot, na API e na demo: sabor(es) — 1
+  sabor ou meio a meio (preço pelo sabor mais caro) — → tamanho P/M/G
+  (preços anteriores viraram o M) → quantidade → outra pizza? (carrinho
+  com várias pizzas) → bebida opcional →
   endereço → **pagamento (Pix, cartão na entrega ou dinheiro com troco)**
   → resumo com total e taxa de entrega → confirmar/cancelar → número do
   pedido e status.
-- `cardapio.json` segue fonte única, agora com tamanhos, bebidas, taxa de
-  entrega, pagamentos e status.
+- Cardápio com 10 sabores (novos: Mussarela, Portuguesa, Frango com
+  Catupiry, Pepperoni, Baiana e Chocolate). `cardapio.json` segue fonte
+  única, agora com tamanhos, bebidas, taxa de entrega, pagamentos e status.
 - API: campos novos validados, total sempre calculado no servidor, troco
   obrigatório e suficiente em dinheiro, status do pedido editável
   (recebido → preparando → saiu para entrega → entregue); schema SQL

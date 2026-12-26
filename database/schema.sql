@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS pedidos (
   chat_id BIGINT NOT NULL,
   nome_usuario VARCHAR(100) NOT NULL,
   item INT NOT NULL,
+  itens JSON NULL,
   tamanho ENUM('P', 'M', 'G') NOT NULL DEFAULT 'M',
   quantidade INT UNSIGNED NOT NULL DEFAULT 1,
   bebida INT NULL,
@@ -28,6 +29,7 @@ CREATE TABLE IF NOT EXISTS pedidos (
 
 -- Migração de uma tabela v1.x já existente (rode uma vez, se for o seu caso):
 -- ALTER TABLE pedidos
+--   ADD COLUMN itens JSON NULL AFTER item,
 --   ADD COLUMN tamanho ENUM('P','M','G') NOT NULL DEFAULT 'M' AFTER item,
 --   ADD COLUMN quantidade INT UNSIGNED NOT NULL DEFAULT 1 AFTER tamanho,
 --   ADD COLUMN bebida INT NULL AFTER quantidade,

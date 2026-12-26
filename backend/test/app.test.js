@@ -36,8 +36,17 @@ test('cardápio da API concorda com o do bot', () => {
 test('total calculado no servidor: pizza + bebida + taxa', () => {
   // 1x Calabresa M (32) + refrigerante (6) + taxa (7) = 45
   assert.equal(calcularTotal(pedidoValido), 45);
-  // 2x Margherita G (45) sem bebida + taxa (7) = 97
+  // 2x Margherita G (45) sem bebida + taxa (7) = 97 (formato antigo)
   assert.equal(calcularTotal({ item: 4, tamanho: 'G', quantidade: 2, bebida: null }), 97);
+  // Carrinho: 2x Margherita/Pepperoni G meio a meio (maior: 54) = 108
+  // + 1x Chocolate P (28) + taxa (7) = 143
+  assert.equal(calcularTotal({
+    itens: [
+      { sabores: [4, 8], tamanho: 'G', quantidade: 2 },
+      { sabores: [10], tamanho: 'P', quantidade: 1 },
+    ],
+    bebida: null,
+  }), 143);
 });
 
 test('sem chave de API retorna 401', async () => {
@@ -65,6 +74,18 @@ test('dinheiro sem troco ou com troco menor que o total retorna 400', async () =
 test('troco em Pix retorna 400', async () => {
   const r = await postar({ ...pedidoValido, pagamento: 'pix', troco_para: 50 });
   assert.equal(r.status, 400);
+});
+
+test('itens inválidos retornam 400 (sabor repetido, 3 sabores, vazio)', async () => {
+  const baseItens = { ...pedidoValido, pagamento: 'pix' };
+  delete baseItens.troco_para;
+  assert.equal((await postar({ ...baseItens, itens: [] })).status, 400);
+  assert.equal((await postar({
+    ...baseItens, itens: [{ sabores: [1, 1], tamanho: 'M', quantidade: 1 }],
+  })).status, 400);
+  assert.equal((await postar({
+    ...baseItens, itens: [{ sabores: [1, 2, 3], tamanho: 'M', quantidade: 1 }],
+  })).status, 400);
 });
 
 test('tamanho/quantidade/bebida/status inválidos retornam 400', async () => {

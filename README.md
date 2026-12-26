@@ -2,7 +2,7 @@
 
 Chatbot para pedidos da Pizzaria MammaMia (fictícia), feito em Python e Node.js. Projeto acadêmico realizado em grupo na faculdade.
 
-O cliente conversa com o bot no Telegram e faz o pedido completo: sabor, tamanho (P/M/G), quantidade, bebida opcional, endereço e **forma de pagamento (Pix, cartão na entrega ou dinheiro com troco)**. O bot mostra o resumo com total e taxa de entrega, o cliente confirma e recebe o **número do pedido** com status inicial "recebido". Os pedidos ficam salvos em um banco MySQL e o sistema da pizzaria acompanha pela API REST (protegida por chave): consultar, avançar status (recebido → preparando → saiu para entrega → entregue), editar e remover.
+O cliente conversa com o bot no Telegram e faz o pedido completo: sabor(es) — 1 sabor ou meio a meio —, tamanho (P/M/G), quantidade, outras pizzas no carrinho, bebida opcional, endereço e **forma de pagamento (Pix, cartão na entrega ou dinheiro com troco)**. O bot mostra o resumo com total e taxa de entrega, o cliente confirma e recebe o **número do pedido** com status inicial "recebido". Os pedidos ficam salvos em um banco MySQL e o sistema da pizzaria acompanha pela API REST (protegida por chave): consultar, avançar status (recebido → preparando → saiu para entrega → entregue), editar e remover.
 
 ## Cardápio
 
@@ -14,6 +14,16 @@ Fonte única em [`cardapio.json`](cardapio.json), usada pelo bot e pela API:
 | 2 | Napolitana | R$ 27,00 | R$ 35,00 | R$ 45,00 |
 | 3 | 4 Queijos | R$ 32,00 | R$ 40,00 | R$ 52,00 |
 | 4 | Margherita | R$ 27,00 | R$ 35,00 | R$ 45,00 |
+| 5 | Mussarela | R$ 26,00 | R$ 34,00 | R$ 44,00 |
+| 6 | Portuguesa | R$ 30,00 | R$ 38,00 | R$ 48,00 |
+| 7 | Frango com Catupiry | R$ 32,00 | R$ 40,00 | R$ 50,00 |
+| 8 | Pepperoni | R$ 34,00 | R$ 42,00 | R$ 54,00 |
+| 9 | Baiana | R$ 30,00 | R$ 38,00 | R$ 48,00 |
+| 10 | Chocolate | R$ 28,00 | R$ 36,00 | R$ 46,00 |
+
+Cada pizza pode ser de **1 sabor ou meio a meio (2 sabores)** — no meio a
+meio vale o **preço do sabor mais caro** naquele tamanho. O pedido aceita
+**várias pizzas** (carrinho), cada uma com sabores, tamanho e quantidade.
 
 Bebidas: refrigerante (lata) R$ 6,00 · suco natural R$ 9,00 · água mineral
 R$ 4,00. Taxa de entrega: R$ 7,00. Pagamento: Pix, cartão na entrega ou
@@ -84,7 +94,7 @@ curl -H "x-api-key: SUA_CHAVE" http://localhost:3000/pedidos
 | Método | Rota | Descrição |
 |--------|------|-----------|
 | GET | `/pedidos` | Lista os pedidos completos (sabor, tamanho, bebida, pagamento, total, status) |
-| POST | `/pedidos` | Cria pedido (`chat_id`, `nome_usuario`, `item`, `tamanho`, `quantidade`, `bebida` opcional, `endereco`, `pagamento`, `troco_para` se dinheiro); total calculado no servidor |
+| POST | `/pedidos` | Cria pedido (`chat_id`, `nome_usuario`, `itens` (lista de pizzas com `sabores` [1 ou 2 códigos], `tamanho`, `quantidade`), `bebida` opcional, `endereco`, `pagamento`, `troco_para` se dinheiro); total calculado no servidor |
 | PUT | `/pedidos/:id` | Edita campos/status do pedido, recalculando o total (404 se não existir) |
 | DELETE | `/pedidos/:id` | Remove o pedido (404 se não existir) |
 | GET | `/saude` | Verificação simples, sem chave |
@@ -115,7 +125,7 @@ cd backend && npm test               # autenticação, validação e cardápio
   completo no navegador (conversa com pagamento + painel da pizzaria com
   status), sem servidor e sem token, com pedidos salvos no aparelho.
   Ela roda dentro do portfólio:
-  https://evellynemanuelly.github.io/projetos/chatbot-pizzaria/?v=3
+  https://evellynemanuelly.github.io/projetos/chatbot-pizzaria/?v=4
   É uma demonstração — o bot real é o do Telegram, com API Node/MySQL.
 - **Legacy:** [`legacy-v1/`](legacy-v1/) guarda a v1.0 acadêmica como era,
   sanitizada por segurança (segredos e pedidos reais viraram placeholders
