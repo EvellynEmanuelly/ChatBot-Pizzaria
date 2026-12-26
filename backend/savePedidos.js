@@ -1,16 +1,25 @@
+// Exporta os pedidos da API para pedidos-export.json (ignorado pelo Git,
+// pois pode conter dados pessoais). Uso: node savePedidos.js
 const fs = require('fs');
-const axios = require('axios');
+const path = require('path');
+const { carregarEnv } = require('./env');
 
-const fetchPedidos = async () => {
-  try {
-    const response = await axios.get('http://localhost:3000/pedidos');
-    const pedidos = response.data;
-    
-    fs.writeFileSync('pedidos.json', JSON.stringify(pedidos, null, 2), 'utf-8');
-    console.log('Dados dos pedidos salvos em pedidos.json');
-  } catch (error) {
-    console.error('Erro ao buscar pedidos:', error);
-  }
-};
+carregarEnv();
 
-fetchPedidos();
+async function main() {
+  const base = process.env.API_URL || `http://localhost:${process.env.PORT || 3000}`;
+  const resposta = await fetch(`${base}/pedidos`, {
+    headers: { 'x-api-key': process.env.API_KEY || '' },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!resposta.ok) throw new Error(`API respondeu ${resposta.status}`);
+  const pedidos = await resposta.json();
+  const destino = path.join(__dirname, 'pedidos-export.json');
+  fs.writeFileSync(destino, JSON.stringify(pedidos, null, 2), 'utf-8');
+  console.log(`Pedidos salvos em ${destino} (não commite este arquivo).`);
+}
+
+main().catch((erro) => {
+  console.error('Erro ao exportar pedidos:', erro.message);
+  process.exit(1);
+});

@@ -1,18 +1,18 @@
-const mysql = require('mysql2');
+const mysql = require('mysql2/promise');
+const { carregarEnv } = require('./env');
 
-const connection = mysql.createConnection({
-  host: 'localhost',
-  user: 'root',
-  password: 'sport8799',
-  database: 'bot'
+carregarEnv();
+
+// Pool de conexões; credenciais somente por variáveis de ambiente.
+const pool = mysql.createPool({
+  host: process.env.DB_HOST || '127.0.0.1',
+  port: Number(process.env.DB_PORT || 3306),
+  user: process.env.DB_USER || '',
+  password: process.env.DB_PASSWORD || '',
+  database: process.env.DB_NAME || 'bot',
+  waitForConnections: true,
+  connectionLimit: 10,
+  connectTimeout: 10000,
 });
 
-connection.connect((err) => {
-  if (err) {
-    console.error('Erro ao conectar ao banco de dados:', err.stack);
-    return;
-  }
-  console.log('Conectado ao banco de dados como id', connection.threadId);
-});
-
-module.exports = connection;
+module.exports = pool;
