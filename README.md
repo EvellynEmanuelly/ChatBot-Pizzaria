@@ -33,8 +33,11 @@ chatbot-pizzaria/
 │   ├── env.js          # Leitura do .env da raiz
 │   ├── savePedidos.js  # Exporta pedidos p/ arquivo local (fora do Git)
 │   └── utils/PedidoUtils.js
-└── database/
-    └── schema.sql      # Criação do banco e da tabela de pedidos
+├── database/
+│   └── schema.sql      # Criação do banco e da tabela de pedidos
+├── demo/
+│   └── index.html      # Demonstração web simulada (sem servidor)
+└── legacy-v1/          # v1.0 original, sanitizada por segurança
 ```
 
 ## Como rodar
@@ -101,6 +104,17 @@ cd backend && npm test               # autenticação, validação e cardápio
 > de banco no código, além de pedidos reais. Eles foram removidos dos arquivos
 > atuais, mas **continuam no histórico do Git**: o token antigo deve ser
 > revogado no BotFather (`/revoke`) e a senha trocada.
+
+## Demonstração e versão original
+
+- **Demo simulada:** [`demo/index.html`](demo/index.html) replica a conversa
+  no navegador, sem servidor e sem token, com pedidos salvos no aparelho.
+  Ela roda dentro do portfólio:
+  https://evellynemanuelly.github.io/projetos/chatbot-pizzaria/?v=1
+  É uma demonstração — o bot real é o do Telegram, com API Node/MySQL.
+- **Legacy:** [`legacy-v1/`](legacy-v1/) guarda a v1.0 acadêmica como era,
+  sanitizada por segurança (segredos e pedidos reais viraram placeholders
+  e exemplos fictícios).
 
 ## Tecnologias
 

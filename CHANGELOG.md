@@ -1,5 +1,17 @@
 # Histórico de versões
 
+## 1.2.0 — legacy sanitizado e demonstração no portfólio
+
+- `legacy-v1/` preserva a v1.0 acadêmica como era, **sanitizada por
+  segurança**: token do bot, senha do banco e pedidos reais substituídos
+  por placeholders e pedidos fictícios de exemplo. Nada mais foi alterado.
+- `demo/` com demonstração web simulada e estática da conversa (cardápio,
+  escolha, endereço, confirmação, pedidos salvos no aparelho e painel para
+  editar/remover), compilada dentro do portfólio em
+  `projetos/chatbot-pizzaria/`. É demonstração: o bot real continua sendo
+  o do Telegram com API Node/MySQL.
+- Card do projeto no portfólio com botão “Abrir demo” e imagem da demo.
+
 ## 1.1.0 — limpeza e segurança da base
 
 - Removidos dos arquivos atuais: token do Telegram e senha do MySQL que
