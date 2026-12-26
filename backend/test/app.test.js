@@ -2,7 +2,7 @@ process.env.API_KEY = 'chave-de-teste';
 const test = require('node:test');
 const assert = require('node:assert');
 const app = require('../app');
-const { mapearCodigoParaSabor } = require('../utils/PedidoUtils');
+const { mapearCodigoParaSabor, calcularTotal } = require('../utils/PedidoUtils');
 
 let server;
 let base;
@@ -13,11 +13,31 @@ test.before(async () => {
 });
 test.after(() => server.close());
 
+const pedidoValido = {
+  chat_id: 123, nome_usuario: 'Ana', item: 1, tamanho: 'M', quantidade: 1,
+  bebida: 1, endereco: 'Rua A, 123', pagamento: 'dinheiro', troco_para: 50,
+};
+
+async function postar(corpo) {
+  return fetch(`${base}/pedidos`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': 'chave-de-teste' },
+    body: JSON.stringify(corpo),
+  });
+}
+
 test('cardápio da API concorda com o do bot', () => {
   assert.equal(mapearCodigoParaSabor(1), 'Calabresa');
   assert.equal(mapearCodigoParaSabor(2), 'Napolitana');
   assert.equal(mapearCodigoParaSabor(3), '4 Queijos');
   assert.equal(mapearCodigoParaSabor(4), 'Margherita');
+});
+
+test('total calculado no servidor: pizza + bebida + taxa', () => {
+  // 1x Calabresa M (32) + refrigerante (6) + taxa (7) = 45
+  assert.equal(calcularTotal(pedidoValido), 45);
+  // 2x Margherita G (45) sem bebida + taxa (7) = 97
+  assert.equal(calcularTotal({ item: 4, tamanho: 'G', quantidade: 2, bebida: null }), 97);
 });
 
 test('sem chave de API retorna 401', async () => {
@@ -26,12 +46,32 @@ test('sem chave de API retorna 401', async () => {
 });
 
 test('pedido inválido retorna 400 sem tocar no banco', async () => {
-  const r = await fetch(`${base}/pedidos`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': 'chave-de-teste' },
-    body: JSON.stringify({ chat_id: 123, nome_usuario: '', item: 99 }),
-  });
+  const r = await postar({ chat_id: 123, nome_usuario: '', item: 99 });
   assert.equal(r.status, 400);
+});
+
+test('pagamento inválido retorna 400', async () => {
+  const r = await postar({ ...pedidoValido, pagamento: 'boleto' });
+  assert.equal(r.status, 400);
+});
+
+test('dinheiro sem troco ou com troco menor que o total retorna 400', async () => {
+  const semTroco = { ...pedidoValido };
+  delete semTroco.troco_para;
+  assert.equal((await postar(semTroco)).status, 400);
+  assert.equal((await postar({ ...pedidoValido, troco_para: 20 })).status, 400);
+});
+
+test('troco em Pix retorna 400', async () => {
+  const r = await postar({ ...pedidoValido, pagamento: 'pix', troco_para: 50 });
+  assert.equal(r.status, 400);
+});
+
+test('tamanho/quantidade/bebida/status inválidos retornam 400', async () => {
+  assert.equal((await postar({ ...pedidoValido, tamanho: 'GG' })).status, 400);
+  assert.equal((await postar({ ...pedidoValido, quantidade: 0 })).status, 400);
+  assert.equal((await postar({ ...pedidoValido, bebida: 99 })).status, 400);
+  assert.equal((await postar({ ...pedidoValido, status: 'voando' })).status, 400);
 });
 
 test('id inválido retorna 400', async () => {

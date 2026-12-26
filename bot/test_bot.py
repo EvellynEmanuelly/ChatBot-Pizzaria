@@ -17,25 +17,64 @@ from Telegram import TelegramBot  # noqa: E402
 class TestConversa(unittest.TestCase):
     def setUp(self):
         self.bot = TelegramBot(token="token-de-teste", conectar_banco=False)
-        self.bot.salvar_pedido = MagicMock(return_value=True)
+        self.bot.salvar_pedido = MagicMock(return_value=42)
 
-    def test_fluxo_completo_salva_endereco(self):
-        self.assertIn("Calabresa", self.bot.gerar_resposta(1, "oi"))
-        self.assertIn("endereço", self.bot.gerar_resposta(1, "1"))
-        resposta = self.bot.gerar_resposta(1, "Rua A, 123", nome_usuario="Ana")
-        self.assertIn("Pedido Confirmado", resposta)
-        args = self.bot.salvar_pedido.call_args[0]
-        self.assertEqual(args[0], 1)  # item
-        self.assertEqual(args[3], "Rua A, 123")  # endereço salvo
+    def _fluxo(self, chat, passos, nome="Ana"):
+        resposta = ""
+        for passo in passos:
+            resposta = self.bot.gerar_resposta(chat, passo, nome_usuario=nome)
+        return resposta
+
+    def test_fluxo_completo_dinheiro_com_troco(self):
+        # 1x Calabresa M (32) + refrigerante (6) + taxa (7) = 45; troco p/ 50
+        resposta = self._fluxo(
+            1, ["oi", "1", "M", "1", "1", "Rua A, 123", "3", "50"]
+        )
+        self.assertIn("Total: R$ 45,00", resposta)
+        self.assertIn("Dinheiro", resposta)
+        resposta = self.bot.gerar_resposta(1, "sim", nome_usuario="Ana")
+        self.assertIn("Pedido nº 42 confirmado", resposta)
+        self.assertIn("troco de R$ 5,00", resposta)
+        self.assertIn("Status: Recebido", resposta)
+        pedido = self.bot.salvar_pedido.call_args[0][0]
+        self.assertEqual(pedido["item"], 1)
+        self.assertEqual(pedido["tamanho"], "M")
+        self.assertEqual(pedido["quantidade"], 1)
+        self.assertEqual(pedido["bebida"], 1)
+        self.assertEqual(pedido["endereco"], "Rua A, 123")
+        self.assertEqual(pedido["pagamento"], "dinheiro")
+        self.assertEqual(pedido["troco_para"], 50.0)
+        self.assertEqual(pedido["total"], 45.0)
+
+    def test_fluxo_pix_sem_bebida(self):
+        # 2x Margherita G (45) + taxa (7) = 97
+        resposta = self._fluxo(1, ["menu", "4", "g", "2", "0", "Rua B, 456", "1"])
+        self.assertIn("Total: R$ 97,00", resposta)
+        self.assertIn("Pix", resposta)
+        resposta = self.bot.gerar_resposta(1, "sim")
+        self.assertIn("confirmado", resposta)
+        pedido = self.bot.salvar_pedido.call_args[0][0]
+        self.assertIsNone(pedido["bebida"])
+        self.assertIsNone(pedido["troco_para"])
+
+    def test_troco_menor_que_total_pede_de_novo(self):
+        resposta = self._fluxo(1, ["oi", "1", "M", "1", "0", "Rua A, 123", "dinheiro", "20"])
+        self.assertIn("menor que o total", resposta)
+        resposta = self.bot.gerar_resposta(1, "50,00")
+        self.assertIn("Confere pra mim", resposta)
+
+    def test_cancelar_no_resumo_recomeca(self):
+        self._fluxo(1, ["oi", "2", "P", "1", "0", "Rua C, 789", "2"])
+        resposta = self.bot.gerar_resposta(1, "não")
+        self.assertIn("recomeçar", resposta)
+        self.bot.salvar_pedido.assert_not_called()
 
     def test_estado_separado_por_usuario(self):
-        self.bot.gerar_resposta(1, "oi")
-        self.bot.gerar_resposta(1, "2")  # usuário 1 aguardando endereço
-        # usuário 2 começa do zero, sem herdar o estado do 1
+        self._fluxo(1, ["oi", "2"])  # usuário 1 aguardando tamanho
         self.assertIn("Seja bem-vindo", self.bot.gerar_resposta(2, "oi"))
-        self.assertIn("endereço", self.bot.gerar_resposta(2, "4"))
-        resposta = self.bot.gerar_resposta(1, "Rua B, 456", nome_usuario="Bia")
-        self.assertIn("Napolitana", resposta)
+        self.assertIn("tamanho", self.bot.gerar_resposta(2, "4").lower())
+        resposta = self.bot.gerar_resposta(1, "M")
+        self.assertIn("Quantas pizzas", resposta)
 
     def test_figurinha_nao_derruba(self):
         with patch.object(self.bot, "responder") as responder:

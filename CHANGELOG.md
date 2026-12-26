@@ -1,5 +1,22 @@
 # Histórico de versões
 
+## 2.0.0 — sistema completo da pizzaria
+
+- Fluxo completo e consistente no bot, na API e na demo: sabor → tamanho
+  P/M/G (preços anteriores viraram o M) → quantidade → bebida opcional →
+  endereço → **pagamento (Pix, cartão na entrega ou dinheiro com troco)**
+  → resumo com total e taxa de entrega → confirmar/cancelar → número do
+  pedido e status.
+- `cardapio.json` segue fonte única, agora com tamanhos, bebidas, taxa de
+  entrega, pagamentos e status.
+- API: campos novos validados, total sempre calculado no servidor, troco
+  obrigatório e suficiente em dinheiro, status do pedido editável
+  (recebido → preparando → saiu para entrega → entregue); schema SQL
+  atualizado com migração comentada para tabelas v1.x.
+- Demo: painel da pizzaria com status em etapas, avançar status,
+  editar (pizza/tamanho/quantidade/bebida/pagamento/troco/endereço) e
+  remover, total e pagamento visíveis; pedidos antigos da demo migram.
+
 ## 1.2.1 — polimento visual da demonstração
 
 - Só visual, fluxo e cardápio iguais: cabeçalho com status “online”,

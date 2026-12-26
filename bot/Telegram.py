@@ -1,11 +1,18 @@
 """Bot de pedidos da Pizzaria MammaMia no Telegram.
 
+Fluxo completo: sabor → tamanho (P/M/G) → quantidade → bebida opcional →
+endereço → pagamento (Pix, cartão na entrega ou dinheiro com troco) →
+resumo com total e taxa de entrega → confirmar/cancelar → número do
+pedido e status "recebido".
+
 Configuração somente por variáveis de ambiente (arquivo .env na raiz do
-repositório, veja .env.example). Nenhum segredo fica no código.
+repositório, veja .env.example). Nenhum segredo fica no código. Cardápio,
+preços, bebidas e taxa vêm de cardapio.json (fonte única: bot, API e demo).
 """
 
 import json
 import os
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,6 +30,17 @@ except ImportError:  # permite importar/testar a lógica sem o driver instalado
 
 
 RAIZ = Path(__file__).resolve().parent.parent
+ROTULOS_PAGAMENTO = {
+    "pix": "Pix",
+    "cartao": "Cartão na entrega",
+    "dinheiro": "Dinheiro",
+}
+ROTULOS_STATUS = {
+    "recebido": "Recebido",
+    "preparando": "Preparando",
+    "saiu_para_entrega": "Saiu para entrega",
+    "entregue": "Entregue",
+}
 
 
 def carregar_env(caminho=RAIZ / ".env"):
@@ -40,9 +58,22 @@ def carregar_env(caminho=RAIZ / ".env"):
 
 
 def carregar_cardapio(caminho=RAIZ / "cardapio.json"):
-    """Fonte única do cardápio, compartilhada com a API (backend)."""
-    dados = json.loads(Path(caminho).read_text(encoding="utf-8"))
-    return {int(p["codigo"]): p for p in dados["pizzas"]}
+    """Fonte única do cardápio, compartilhada com a API e a demo."""
+    return json.loads(Path(caminho).read_text(encoding="utf-8"))
+
+
+def formatar_preco(valor):
+    return f"R$ {valor:.2f}".replace(".", ",")
+
+
+def analisar_valor(texto):
+    """'50', '50,00' ou 'R$ 50' → 50.0; qualquer outra coisa → None."""
+    limpo = re.sub(r"(?i)r\$|\s", "", texto or "").replace(".", "").replace(",", ".")
+    try:
+        valor = float(limpo)
+    except ValueError:
+        return None
+    return valor if 0 < valor <= 1000 else None
 
 
 class TelegramBot:
@@ -54,9 +85,14 @@ class TelegramBot:
                 "TELEGRAM_BOT_TOKEN não definido. Copie .env.example para .env e preencha."
             )
         self.url_base = f"https://api.telegram.org/bot{token}/"
-        self.cardapio = cardapio or carregar_cardapio()
-        # Estado separado por conversa: {chat_id: {"etapa": ..., "item": ...}}
+        dados = cardapio or carregar_cardapio()
+        self.cardapio = {int(p["codigo"]): p for p in dados["pizzas"]}
+        self.bebidas = {int(b["codigo"]): b for b in dados.get("bebidas", [])}
+        self.tamanhos = list(dados.get("tamanhos", ["P", "M", "G"]))
+        self.taxa_entrega = float(dados.get("taxa_entrega", 0))
+        # Estado separado por conversa: {chat_id: {...pedido em andamento...}}
         self.estados = {}
+        self._proximo_numero_local = 1001  # sem banco, numera localmente
         self.connection = self._conectar() if conectar_banco else None
 
     # ---------- banco ----------
@@ -80,29 +116,45 @@ class TelegramBot:
             print(f"Erro ao conectar ao MySQL: {erro}")
         return None
 
-    def salvar_pedido(self, item, chat_id, nome_usuario, endereco, hora_enviada):
+    def salvar_pedido(self, pedido, chat_id, nome_usuario, hora_enviada):
+        """Salva o pedido completo; devolve o número (id) ou None sem banco."""
         if self.connection is None or not self.connection.is_connected():
             self.connection = self._conectar()
         if self.connection is None:
             print("Sem conexão com o banco; pedido não salvo.")
-            return False
+            return None
         cursor = None
         try:
             cursor = self.connection.cursor()
             cursor.execute(
-                "INSERT INTO pedidos (chat_id, nome_usuario, item, endereco, hora_enviada, confirmado)"
-                " VALUES (%s, %s, %s, %s, %s, %s)",
-                (chat_id, nome_usuario, item, endereco, hora_enviada, True),
+                "INSERT INTO pedidos (chat_id, nome_usuario, item, tamanho, quantidade,"
+                " bebida, endereco, pagamento, troco_para, taxa_entrega, total, status,"
+                " hora_enviada, confirmado)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                (
+                    chat_id, nome_usuario, pedido["item"], pedido["tamanho"],
+                    pedido["quantidade"], pedido["bebida"], pedido["endereco"],
+                    pedido["pagamento"], pedido["troco_para"], self.taxa_entrega,
+                    pedido["total"], "recebido", hora_enviada, True,
+                ),
             )
             self.connection.commit()
             print("Pedido salvo no banco de dados.")
-            return True
+            return cursor.lastrowid
         except MySQLError as erro:
             print(f"Erro ao salvar pedido: {erro}")
-            return False
+            return None
         finally:
             if cursor is not None:
                 cursor.close()
+
+    # ---------- preços ----------
+    def calcular_total(self, pedido):
+        pizza = self.cardapio[pedido["item"]]
+        total = pizza["precos"][pedido["tamanho"]] * pedido["quantidade"]
+        if pedido.get("bebida"):
+            total += self.bebidas[pedido["bebida"]]["preco"]
+        return round(total + self.taxa_entrega, 2)
 
     # ---------- conversa ----------
     def texto_menu(self):
@@ -111,42 +163,160 @@ class TelegramBot:
         for codigo in sorted(self.cardapio):
             pizza = self.cardapio[codigo]
             emoji = emojis[codigo - 1] if 1 <= codigo <= len(emojis) else f"{codigo}."
-            preco = f"R${pizza['preco']:.2f}".replace(".", ",")
-            linhas.append(f"{emoji} - Pizza {pizza['nome']} 🍕 {preco}")
+            precos = " · ".join(
+                f"{t} {formatar_preco(pizza['precos'][t])}" for t in self.tamanhos
+            )
+            linhas.append(f"{emoji} - Pizza {pizza['nome']} 🍕 {precos}")
+        linhas.append(f"Taxa de entrega: {formatar_preco(self.taxa_entrega)}")
+        return "\n".join(linhas)
+
+    def _novo_estado(self):
+        return {
+            "etapa": "aguardando_item", "item": None, "tamanho": None,
+            "quantidade": None, "bebida": None, "endereco": None,
+            "pagamento": None, "troco_para": None,
+        }
+
+    def _texto_resumo(self, estado):
+        pizza = self.cardapio[estado["item"]]
+        preco_unitario = pizza["precos"][estado["tamanho"]]
+        linhas = [
+            "Confere pra mim? 🧾",
+            f"🍕 {estado['quantidade']}x Pizza {pizza['nome']} ({estado['tamanho']})"
+            f" — {formatar_preco(preco_unitario * estado['quantidade'])}",
+        ]
+        if estado["bebida"]:
+            bebida = self.bebidas[estado["bebida"]]
+            linhas.append(f"🥤 {bebida['nome']} — {formatar_preco(bebida['preco'])}")
+        linhas.append(f"🚚 Taxa de entrega — {formatar_preco(self.taxa_entrega)}")
+        linhas.append(f"🏠 Entrega: {estado['endereco']}")
+        pagamento = ROTULOS_PAGAMENTO[estado["pagamento"]]
+        if estado["pagamento"] == "dinheiro":
+            pagamento += f" (troco para {formatar_preco(estado['troco_para'])})"
+        linhas.append(f"💳 Pagamento: {pagamento}")
+        linhas.append(f"💰 Total: {formatar_preco(self.calcular_total(estado))}")
+        linhas.append('Posso confirmar? Responda "sim" ou "não".')
         return "\n".join(linhas)
 
     def gerar_resposta(self, chat_id, mensagem, nome_usuario="", hora_enviada=None):
         """Avança a conversa daquele chat e devolve o texto de resposta."""
         texto = (mensagem or "").strip()
-        estado = self.estados.setdefault(chat_id, {"etapa": "inicio", "item": None})
+        baixo = texto.lower()
+        estado = self.estados.setdefault(chat_id, self._novo_estado())
 
-        if texto.lower() in ("oi", "olá", "ola", "menu", "/start"):
-            estado.update(etapa="aguardando_item", item=None)
+        if baixo in ("oi", "olá", "ola", "menu", "/start", "cancelar"):
+            self.estados[chat_id] = self._novo_estado()
             return self.texto_menu()
 
-        if estado["etapa"] == "aguardando_endereco":
+        etapa = estado["etapa"]
+
+        if etapa == "aguardando_tamanho":
+            tamanho = texto.upper()
+            if tamanho not in self.tamanhos:
+                return f"Qual tamanho? Responda {' , '.join(self.tamanhos)} 🍕"
+            estado.update(etapa="aguardando_quantidade", tamanho=tamanho)
+            return "Quantas pizzas? Responda um número de 1 a 10 🔢"
+
+        if etapa == "aguardando_quantidade":
+            if not texto.isdigit() or not 1 <= int(texto) <= 10:
+                return "Quantas pizzas? Responda um número de 1 a 10 🔢"
+            estado.update(etapa="aguardando_bebida", quantidade=int(texto))
+            linhas = ["Quer uma bebida? 🥤"]
+            for codigo in sorted(self.bebidas):
+                bebida = self.bebidas[codigo]
+                linhas.append(f"{codigo} - {bebida['nome']} {formatar_preco(bebida['preco'])}")
+            linhas.append('0 - Sem bebida')
+            return "\n".join(linhas)
+
+        if etapa == "aguardando_bebida":
+            if texto == "0" or baixo in ("não", "nao", "sem", "nenhuma"):
+                estado.update(etapa="aguardando_endereco", bebida=None)
+            elif texto.isdigit() and int(texto) in self.bebidas:
+                estado.update(etapa="aguardando_endereco", bebida=int(texto))
+            else:
+                return 'Escolha o número da bebida ou responda "0" para sem bebida 🥤'
+            return "Digite seu endereço para entrega: 🏠"
+
+        if etapa == "aguardando_endereco":
             if len(texto) < 5:
                 return "Pode me passar o endereço completo de entrega? 🏠"
-            item = estado["item"]
-            estado.update(etapa="inicio", item=None)
-            hora = hora_enviada or datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-            self.salvar_pedido(item, chat_id, nome_usuario, texto, hora)
-            nome = self.cardapio[item]["nome"]
+            estado.update(etapa="aguardando_pagamento", endereco=texto[:255])
             return (
-                f"Pedido Confirmado! 🎉🍕 Pizza {nome} a caminho de: {texto} 🚚\n"
+                "Como você quer pagar? 💳\n"
+                "1 - Pix\n2 - Cartão na entrega\n3 - Dinheiro"
+            )
+
+        if etapa == "aguardando_pagamento":
+            opcoes = {"1": "pix", "pix": "pix", "2": "cartao", "cartão": "cartao",
+                      "cartao": "cartao", "3": "dinheiro", "dinheiro": "dinheiro"}
+            pagamento = opcoes.get(baixo)
+            if not pagamento:
+                return "Escolha: 1 - Pix, 2 - Cartão na entrega ou 3 - Dinheiro 💳"
+            estado["pagamento"] = pagamento
+            if pagamento == "dinheiro":
+                estado["etapa"] = "aguardando_troco"
+                total = self.calcular_total(estado)
+                return (
+                    f"O total é {formatar_preco(total)}. "
+                    "Vai pagar com quanto? (para o troco) 💵"
+                )
+            estado.update(etapa="aguardando_confirmacao", troco_para=None)
+            return self._texto_resumo(estado)
+
+        if etapa == "aguardando_troco":
+            valor = analisar_valor(texto)
+            total = self.calcular_total(estado)
+            if valor is None:
+                return "Me diga o valor em dinheiro, por exemplo: 50 💵"
+            if valor < total:
+                return (
+                    f"Esse valor é menor que o total ({formatar_preco(total)}). "
+                    "Vai pagar com quanto? 💵"
+                )
+            estado.update(etapa="aguardando_confirmacao", troco_para=valor)
+            return self._texto_resumo(estado)
+
+        if etapa == "aguardando_confirmacao":
+            if baixo in ("não", "nao", "n", "corrigir"):
+                self.estados[chat_id] = self._novo_estado()
+                return "Sem problema! Vamos recomeçar. 😊\n" + self.texto_menu()
+            if baixo not in ("sim", "s", "confirmar", "confirmo"):
+                return 'É só responder "sim" para confirmar ou "não" para recomeçar 😊'
+            pedido = dict(estado)
+            pedido["total"] = self.calcular_total(estado)
+            hora = hora_enviada or datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            numero = self.salvar_pedido(pedido, chat_id, nome_usuario, hora)
+            if numero is None:
+                numero = self._proximo_numero_local
+                self._proximo_numero_local += 1
+            self.estados[chat_id] = self._novo_estado()
+            pizza = self.cardapio[pedido["item"]]
+            troco = ""
+            if pedido["pagamento"] == "dinheiro":
+                troco = f" (troco de {formatar_preco(pedido['troco_para'] - pedido['total'])})"
+            return (
+                f"Pedido nº {numero} confirmado! 🎉🍕\n"
+                f"{pedido['quantidade']}x Pizza {pizza['nome']} ({pedido['tamanho']})"
+                f" a caminho de: {pedido['endereco']} 🚚\n"
+                f"Pagamento: {ROTULOS_PAGAMENTO[pedido['pagamento']]}{troco} · "
+                f"Total: {formatar_preco(pedido['total'])}\n"
+                f"Status: {ROTULOS_STATUS['recebido']} ✅\n"
                 'Para um novo pedido, digite "menu".'
             )
 
         if texto.isdigit() and int(texto) in self.cardapio:
             item = int(texto)
-            estado.update(etapa="aguardando_endereco", item=item)
-            nome = self.cardapio[item]["nome"]
-            return f"Pizza {nome} anotada! 🍕 Digite seu endereço para entrega:"
+            estado.update(etapa="aguardando_tamanho", item=item)
+            pizza = self.cardapio[item]
+            precos = " · ".join(
+                f"{t} {formatar_preco(pizza['precos'][t])}" for t in self.tamanhos
+            )
+            return f"Pizza {pizza['nome']} anotada! 🍕 Qual tamanho? {precos}"
 
-        if estado["etapa"] == "aguardando_item":
+        if etapa == "aguardando_item":
             return 'Não entendi 😅 Escolha o número da pizza no menu ou digite "menu".'
 
-        estado.update(etapa="aguardando_item", item=None)
+        self.estados[chat_id] = self._novo_estado()
         return self.texto_menu()
 
     # ---------- Telegram ----------
