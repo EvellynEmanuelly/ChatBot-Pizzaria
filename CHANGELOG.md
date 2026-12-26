@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 1.2.1 — polimento visual da demonstração
+
+- Só visual, fluxo e cardápio iguais: cabeçalho com status “online”,
+  bolhas com rabinho e horário, pizzas como cards tocáveis com preço,
+  indicador “digitando”, animações leves de entrada, painel de pedidos
+  com selo de confirmado e tema escuro automático.
+
 ## 1.2.0 — legacy sanitizado e demonstração no portfólio
 
 - `legacy-v1/` preserva a v1.0 acadêmica como era, **sanitizada por
