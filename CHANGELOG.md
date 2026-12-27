@@ -1,3 +1,7 @@
+## 2.2.2
+
+- Selo de SIMULADOR reforçado.
+
 # Histórico de versões
 
 ## 2.2.1 — simulador no portfólio (decisão de 2026-12-27)
