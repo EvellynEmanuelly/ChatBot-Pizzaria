@@ -19,5 +19,5 @@
     "start": "node app.js",
     "test": "node --test test/*.test.js"
   },
-  "version": "2.1.0"
+  "version": "2.2.0"
 }

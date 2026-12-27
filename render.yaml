@@ -1,0 +1,24 @@
+# Deploy gratuito no Render (veja DEPLOY-TELEGRAM.md).
+# O servico free dorme apos 15 min sem uso e acorda na proxima mensagem
+# do Telegram (pode levar ~1 min). Banco: Neon Postgres gratuito (DATABASE_URL).
+services:
+  - type: web
+    name: chatbot-pizzaria
+    runtime: python
+    plan: free
+    buildCommand: pip install -r bot/requirements.txt
+    startCommand: cd bot && gunicorn --bind 0.0.0.0:$PORT "servidor:criar_app()"
+    healthCheckPath: /
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: WEBHOOK_SECRET
+        generateValue: true
+      - key: API_KEY
+        generateValue: true
+      - key: PANEL_PASSWORD
+        sync: false
+      - key: PYTHON_VERSION
+        value: "3.12.7"

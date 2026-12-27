@@ -138,3 +138,7 @@ cd backend && npm test               # autenticação, validação e cardápio
 
 - Python, Telegram Bot API, MySQL
 - Node.js, Express, MySQL
+
+## Bot no Telegram de verdade
+
+Deploy gratuito (Render + Neon) com webhook e painel da pizzaria: veja [DEPLOY-TELEGRAM.md](DEPLOY-TELEGRAM.md).

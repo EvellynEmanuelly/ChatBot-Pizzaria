@@ -1,5 +1,17 @@
 # Histórico de versões
 
+## 2.2.0 — preparação para o Telegram de verdade
+
+- Novo `bot/servidor.py`: webhook do Telegram + painel da pizzaria
+  (status/tempo, protegido por senha) + API de pedidos, num serviço só.
+- Pedidos e estado das conversas em Postgres (Neon gratuito) via
+  `DATABASE_URL`; sem ela, SQLite local para testar. O fluxo e o
+  cardápio são os mesmos da v2.1.0.
+- `render.yaml` para deploy gratuito no Render (dorme após 15 min sem
+  uso; primeira resposta pode levar ~1 min) e guia passo a passo em
+  `DEPLOY-TELEGRAM.md` (revogar token no BotFather, Neon, Render,
+  variáveis e webhook). Nenhum segredo no código.
+
 ## 2.1.0 — dois painéis: cliente e pizzaria
 
 - Demo com **dois painéis separados**: **Meus pedidos** (cliente acompanha
