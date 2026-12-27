@@ -1,5 +1,15 @@
 # Histórico de versões
 
+## 2.2.1 — simulador no portfólio (decisão de 2026-12-27)
+
+- Telegram hospedado dá trabalho (contas, token, manutenção): no lugar,
+  a demo vira oficialmente **"Simulador — chatbot + sistema da
+  pizzaria"** — conversa estilo Telegram + painéis do cliente e da
+  pizzaria, sem hospedagem nem token, pedidos salvos no aparelho.
+- Card do portfólio: descrição atualizada e botão "Abrir simulador".
+- Bot real, API e preparação de deploy (v2.2.0) mantidos no repositório
+  como referência, sem exigir contas para ver o projeto.
+
 ## 2.2.0 — preparação para o Telegram de verdade
 
 - Novo `bot/servidor.py`: webhook do Telegram + painel da pizzaria

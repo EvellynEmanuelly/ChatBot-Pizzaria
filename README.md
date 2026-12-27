@@ -52,7 +52,7 @@ chatbot-pizzaria/
 ├── database/
 │   └── schema.sql      # Criação do banco e da tabela de pedidos
 ├── demo/
-│   └── index.html      # Demonstração web simulada (sem servidor)
+│   └── index.html      # Simulador web (chatbot + sistema, sem servidor)
 └── legacy-v1/          # v1.0 original, sanitizada por segurança
 ```
 
@@ -121,15 +121,19 @@ cd backend && npm test               # autenticação, validação e cardápio
 > atuais, mas **continuam no histórico do Git**: o token antigo deve ser
 > revogado no BotFather (`/revoke`) e a senha trocada.
 
-## Demonstração e versão original
+## Simulador e versão original
 
-- **Demo simulada:** [`demo/index.html`](demo/index.html) replica o sistema
-  completo no navegador (conversa com pagamento + **dois painéis
+- **Simulador — chatbot + sistema da pizzaria:**
+  [`demo/index.html`](demo/index.html) roda o sistema completo no
+  navegador (conversa estilo Telegram com pagamento + **dois painéis
   separados**: "Meus pedidos" do cliente e painel da pizzaria com status,
-  tempo de entrega e frete), sem servidor e sem token, com pedidos salvos
-  no aparelho. Ela roda dentro do portfólio:
-  https://evellynemanuelly.github.io/projetos/chatbot-pizzaria/?v=5
-  É uma demonstração — o bot real é o do Telegram, com API Node/MySQL.
+  tempo de entrega e frete), sem servidor, sem hospedagem e sem token,
+  com pedidos salvos no aparelho. Ele roda dentro do portfólio:
+  https://evellynemanuelly.github.io/projetos/chatbot-pizzaria/?v=6
+  Decisão de 2026-12-27: em vez de manter o bot hospedado no Telegram
+  (contas, token e manutenção), o portfólio apresenta o simulador; o bot
+  real e a API continuam neste repositório como referência, prontos para
+  deploy (veja abaixo) se um dia fizer sentido.
 - **Legacy:** [`legacy-v1/`](legacy-v1/) guarda a v1.0 acadêmica como era,
   sanitizada por segurança (segredos e pedidos reais viraram placeholders
   e exemplos fictícios).
@@ -139,6 +143,6 @@ cd backend && npm test               # autenticação, validação e cardápio
 - Python, Telegram Bot API, MySQL
 - Node.js, Express, MySQL
 
-## Bot no Telegram de verdade
+## Bot no Telegram de verdade (referência)
 
-Deploy gratuito (Render + Neon) com webhook e painel da pizzaria: veja [DEPLOY-TELEGRAM.md](DEPLOY-TELEGRAM.md).
+O código do bot real e o deploy gratuito (Render + Neon) com webhook e painel da pizzaria ficam como referência, sem exigir contas para ver o projeto: veja [DEPLOY-TELEGRAM.md](DEPLOY-TELEGRAM.md).
